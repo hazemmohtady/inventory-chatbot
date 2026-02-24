@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Inventory Chatbot</title>
+  <style>
+    :root { --bg:#f3f4f6; --card:#ffffff; --text:#111827; --muted:#6b7280; --line:#d1d5db; --accent:#0f766e; }
+    body { margin:0; font-family: "Segoe UI", Tahoma, sans-serif; background:linear-gradient(180deg,#e5e7eb,#f9fafb); color:var(--text); }
+    .wrap { max-width:900px; margin:24px auto; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+    .head { padding:14px 16px; background:#ecfeff; border-bottom:1px solid var(--line); font-weight:600; }
+    .log { height:60vh; overflow:auto; padding:14px; background:#fcfcfd; }
+    .msg { margin:10px 0; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#fff; }
+    .user { border-left:4px solid #2563eb; }
+    .assistant { border-left:4px solid var(--accent); }
+    .meta { margin-top:6px; color:var(--muted); font-size:12px; white-space:pre-wrap; }
+    .composer { display:flex; gap:8px; border-top:1px solid var(--line); padding:10px; background:#fff; }
+    input, button { font-size:14px; padding:10px; border-radius:8px; border:1px solid var(--line); }
+    input[type="text"] { flex:1; }
+    button { background:var(--accent); color:#fff; border:none; cursor:pointer; }
+    button:disabled { opacity:0.7; cursor:not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">Inventory Chatbot</div>
+    <div id="log" class="log"></div>
+    <div class="composer">
+      <input id="sessionId" type="text" placeholder="session id (e.g. demo-1)" value="demo-1" style="max-width:220px" />
+      <input id="message" type="text" placeholder="Ask about assets, bills, POs, SOs..." />
+      <button id="sendBtn">Send</button>
+    </div>
+  </div>
+  <script>
+    const log = document.getElementById("log");
+    const messageInput = document.getElementById("message");
+    const sessionInput = document.getElementById("sessionId");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function addMessage(type, text, meta = "") {
+      const div = document.createElement("div");
+      div.className = `msg ${type}`;
+      div.innerHTML = `<div>${text}</div>${meta ? `<div class="meta">${meta}</div>` : ""}`;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function send() {
+      const message = messageInput.value.trim();
+      const session_id = sessionInput.value.trim();
+      if (!message || !session_id) return;
+
+      addMessage("user", message);
+      messageInput.value = "";
+      sendBtn.disabled = true;
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id, message })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          addMessage("assistant", `Error: ${data.error || "unknown error"}`);
+          return;
+        }
+        const meta = [
+          `SQL: ${data.sql_query}`,
+          `Tokens: prompt=${data.token_usage.prompt_tokens}, completion=${data.token_usage.completion_tokens}, total=${data.token_usage.total_tokens}`,
+          `Latency: ${data.latency_ms} ms`,
+          `Model: ${data.model}`
+        ].join("\n");
+        addMessage("assistant", data.natural_language_answer, meta);
+      } catch (err) {
+        addMessage("assistant", `Request failed: ${err}`);
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    sendBtn.addEventListener("click", send);
+    messageInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") send();
+    });
+  </script>
+</body>
+</html>
